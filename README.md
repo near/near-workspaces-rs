@@ -14,7 +14,7 @@
 </div>
 
 > [!WARNING]
-> **near-workspaces is deprecated, and this repository will be archived.** It gets no new features, fixes or support for new nearcore releases.
+> **near-workspaces is deprecated, and this repository will be archived.**
 > Write new tests with [near-kit](https://github.com/r-near/near-kit-rs) and [near-sandbox](https://github.com/near/near-sandbox-rs), and move existing ones over with the [migration guide](#migrating-to-near-kit-and-near-sandbox) below.
 > Published versions stay on crates.io, so projects that depend on them keep building.
 
@@ -27,6 +27,8 @@ near-workspaces did two jobs: it ran a local NEAR node, and it was the client th
 
 A third crate, [cargo-near-build](https://crates.io/crates/cargo-near-build), builds contracts from tests, as `compile_project` did.
 
+For tests that don't need a real node, [near-contract-sim](https://github.com/near/near-contract-sim) runs nearcore's runtime inside the test process.
+
 What changes the most:
 
 - **No dev helpers.** `dev_deploy`, `dev_create_account` and `max_gas` are gone. Creating an account and deploying a contract to it is an ordinary transaction, so you choose the account name, its balance and its keys.
@@ -34,7 +36,7 @@ What changes the most:
 - **The `Sandbox` value owns the node.** The node stops when the value is dropped, so keep it until the test ends.
 - **Gas is explicit.** A function call attaches 30 Tgas unless you set `.gas(..)`. near-workspaces attached 10 Tgas.
 
-The code in this guide is tested with near-kit 0.33.1, near-sandbox 0.4.1 and cargo-near-build 0.11.5 on nearcore 2.14.1. near-kit is not 1.0 yet, so a minor release can change its API; its [upgrade notes](https://github.com/r-near/near-kit-rs/blob/main/MIGRATION.md) list every change.
+The code in this guide is tested with near-kit 0.34.1, near-sandbox 0.4.1 and cargo-near-build 0.11.5 on nearcore 2.14.1. near-kit is not 1.0 yet, so a minor release can change its API; its [upgrade notes](https://github.com/r-near/near-kit-rs/blob/main/MIGRATION.md) list every change.
 
 ### Contents
 
@@ -75,7 +77,7 @@ After:
 
 ```toml
 [dev-dependencies]
-near-kit = "0.33"
+near-kit = "0.34"
 near-sandbox = "0.4"
 # Only to build contracts from tests (`compile_project` with the `unstable` feature)
 cargo-near-build = "0.11"
@@ -85,6 +87,7 @@ serde_json = "1"
 ```
 
 - near-kit needs Rust 1.95 or newer.
+- If the tests sit in the contract's crate or workspace, the contract needs near-sdk 5.30 or newer: near-sdk 5.27–5.29 pin `near-sdk-core` to `~4.1` or `~4.2`, near-kit needs `^4.4.1`, and Cargo can't resolve both.
 - near-sandbox downloads the sandbox binary the first time a test starts a node and keeps it in its build directory under `target/`, so `cargo clean` or a new build of near-sandbox downloads it again. With the `global_install` feature it keeps the binary in `~/.near` instead.
 - `near_kit::AccountId`, `NearToken` and `Gas` are the types from `near-account-id`, `near-token` and `near-gas`, the same ones near-sdk and near-sandbox use, and `near_kit::json_types` holds near-sdk's `U128`, `U64` and `Base64VecU8`. With a recent near-sdk, values pass between them with no conversion.
 
@@ -254,6 +257,7 @@ let near = Near::custom(&node.rpc_addr, "localnet").build();
 - The `Sandbox` owns the node process and its data directory. Dropping it stops the node and deletes the data. `let _node = ...` keeps it until the end of the scope, but `let _ = ...` drops it at once. A setup helper should return it along with the clients.
 - The second argument of `Near::custom` is a name for the network, which `near.chain_id()` returns. near-kit doesn't check it against the node, whose own chain ID is random (`test-chain-...`), so this guide calls the network `localnet`.
 - Each `Sandbox` is a separate node on its own ports, so tests run in parallel as before, with `cargo test` or `cargo nextest`. To share one node among the tests of a test binary, see near-sandbox's [`singleton_sandbox` example](https://github.com/near/near-sandbox-rs/blob/main/examples/singleton_sandbox.rs).
+- near-kit's own guide and examples start the node with near-kit-sandbox, which runs it in Docker and implements `fast_forward` and `patch_state` differently. [near/devex#72](https://github.com/near/devex/issues/72) tracks settling on one implementation, so [time travel](#time-travel), [state patches](#patching-state) and the `sandbox` account's key in this guide may change with it.
 
 The rest of this guide assumes a `node` and a `near` client created this way.
 
@@ -1009,7 +1013,7 @@ let sum = adder.add(vec![1, 2], vec![3, 4]).await?;
 After:
 
 ```rust
-// near-kit = { version = "0.33", features = ["contracts"] }
+// near-kit = { version = "0.34", features = ["contracts"] }
 #[near_kit::contract]
 pub trait Adder {
     fn add(&self, a: (u32, u32), b: (u32, u32)) -> (u32, u32);
