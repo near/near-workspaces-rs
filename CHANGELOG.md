@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1](https://github.com/near/near-workspaces-rs/compare/near-workspaces-v0.24.0...near-workspaces-v0.24.1) - 2026-12-01
+
+### Other
+
+- deprecate near-workspaces and add a migration guide to near-kit and near-sandbox ([#466](https://github.com/near/near-workspaces-rs/pull/466))
+
 ## [0.24.0](https://github.com/near/near-workspaces-rs/compare/near-workspaces-v0.23.0...near-workspaces-v0.24.0) - 2026-10-26
 
 ### Other
