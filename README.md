@@ -745,7 +745,7 @@ assert_eq!(
 );
 ```
 
-`amount` is the total balance, and the `AccountView` also has `available()`, `locked` and `storage_cost()`. The other queries are on `near.rpc()` too and read at the block you pass:
+`amount` is the liquid balance, the same as near-workspaces' `balance`; staked funds are in `locked`. The `AccountView` also has `available()` and `storage_cost()`. The other queries are on `near.rpc()` too and read at the block you pass:
 
 ```rust
 use near_kit::rpc::Finality;
