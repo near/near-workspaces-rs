@@ -36,7 +36,7 @@ What changes the most:
 - **The `Sandbox` value owns the node.** The node stops when the value is dropped, so keep it until the test ends.
 - **Gas is explicit.** A function call attaches 30 Tgas unless you set `.gas(..)`. near-workspaces attached 10 Tgas.
 
-The code in this guide is tested with near-kit 0.34.1, near-sandbox 0.4.1 and cargo-near-build 0.11.5 on nearcore 2.14.1. near-kit is not 1.0 yet, so a minor release can change its API; its [upgrade notes](https://github.com/r-near/near-kit-rs/blob/main/MIGRATION.md) list every change.
+The code in this guide is tested with near-kit 0.35.0, near-sandbox 0.5.0 and cargo-near-build 0.11.5 on nearcore 2.15.0. near-kit is not 1.0 yet, so a minor release can change its API; its [upgrade notes](https://github.com/r-near/near-kit-rs/blob/main/MIGRATION.md) list every change.
 
 ### Contents
 
@@ -77,8 +77,8 @@ After:
 
 ```toml
 [dev-dependencies]
-near-kit = "0.34"
-near-sandbox = "0.4"
+near-kit = "0.35"
+near-sandbox = "0.5"
 # Only to build contracts from tests (`compile_project` with the `unstable` feature)
 cargo-near-build = "0.11"
 tokio = { version = "1", features = ["full"] }
@@ -87,7 +87,7 @@ serde_json = "1"
 ```
 
 - near-kit needs Rust 1.95 or newer.
-- If the tests sit in the contract's crate or workspace, the contract needs near-sdk 5.30 or newer: near-sdk 5.27–5.29 pin `near-sdk-core` to `~4.1` or `~4.2`, near-kit needs `^4.4.1`, and Cargo can't resolve both.
+- If the tests sit in the contract's crate or workspace, the contract needs near-sdk 5.32 or newer: near-sdk 5.27–5.31 pin `near-sdk-core` to `~4.1` through `~4.4`, near-kit needs `^4.5`, and Cargo can't resolve both.
 - near-sandbox downloads the sandbox binary the first time a test starts a node and keeps it in its build directory under `target/`, so `cargo clean` or a new build of near-sandbox downloads it again. With the `global_install` feature it keeps the binary in `~/.near` instead.
 - `near_kit::AccountId`, `NearToken` and `Gas` are the types from `near-account-id`, `near-token` and `near-gas`, the same ones near-sdk and near-sandbox use, and `near_kit::json_types` holds near-sdk's `U128`, `U64` and `Base64VecU8`. With a recent near-sdk, values pass between them with no conversion.
 
@@ -318,7 +318,9 @@ sandbox
     .await?
     .result()?;
 
-let alice = sandbox.with_signer(InMemorySigner::new(alice_account_id, alice_key));
+let alice = sandbox
+    .near()
+    .with_signer(InMemorySigner::new(alice_account_id, alice_key));
 ```
 
 `dev_create_account` picked a random `dev-...` name and gave the account 100 NEAR. Here you choose both. Names only need to be unique within one sandbox.
@@ -379,7 +381,7 @@ Without `.public_key(..)`, the account gets the `sandbox` account's key.
 
 #### Signing as another account
 
-There is no `Account`/`Contract` split and no `as_account()`. To sign as another account, give a client that account's key: `near.with_signer(InMemorySigner::new(account_id, secret_key))`, or `alice.with_signer(..)` from an existing client. The clients share one connection, so make as many as you need. Keep the `SecretKey` if a test needs it later, as you would have used `account.secret_key()`.
+There is no `Account`/`Contract` split and no `as_account()`. To sign as another account, give a client that account's key: `near.with_signer(InMemorySigner::new(account_id, secret_key))`, or `alice.near().with_signer(..)` from an existing client. The clients share one connection, so make as many as you need. Keep the `SecretKey` if a test needs it later, as you would have used `account.secret_key()`.
 
 ### Deploying contracts
 
@@ -720,7 +722,13 @@ assert_eq!(
 After:
 
 ```rust
-let bob_balance = near.balance(bob.account_id()).await?.total;
+use near_kit::rpc::Finality;
+
+let bob_balance = near
+    .rpc()
+    .view_account(bob.account_id(), Finality::Final)
+    .await?
+    .amount;
 
 alice
     .transaction(bob.account_id())
@@ -729,22 +737,20 @@ alice
     .result()?;
 
 assert_eq!(
-    near.balance(bob.account_id()).await?.total,
+    near.rpc()
+        .view_account(bob.account_id(), Finality::Final)
+        .await?
+        .amount,
     bob_balance.saturating_add(NearToken::from_near(1))
 );
 ```
 
-`near.balance(..)` also returns the `available` and `locked` amounts and the storage cost. The other queries are on `near.rpc()` and read at the block you pass:
+`amount` is the total balance, and the `AccountView` also has `available()`, `locked` and `storage_cost()`. The other queries are on `near.rpc()` too and read at the block you pass:
 
 ```rust
 use near_kit::rpc::Finality;
 
 let rpc = near.rpc();
-
-// account.view_account()
-let account = rpc
-    .view_account(alice.account_id(), Finality::Final)
-    .await?;
 
 // worker.view_block()
 let height = rpc.block(Finality::Final).await?.header.height;
@@ -822,12 +828,8 @@ After:
 
 ```rust
 use base64::prelude::{BASE64_STANDARD, Engine as _};
-use near_sandbox::FetchData;
 
 node.patch_state(contract_id.clone())
-    // Start from the account as it is, to change its balance
-    .fetch_from(&node.rpc_addr, FetchData::NONE.account())
-    .await?
     .initial_balance(NearToken::from_near(1_000_000))
     .storage(
         BASE64_STANDARD.encode(b"STATE"),
@@ -840,7 +842,6 @@ node.patch_state(contract_id.clone())
 - near-sandbox takes keys, values and code as base64 strings, so add the `base64` crate to your dev-dependencies.
 - `worker.patch_state(id, key, value)` is the same builder with only `.storage(key, value)`.
 - `.code(..)`, `.access_key(..)` and `.storage_entries(..)` replace the other `patch` methods.
-- In near-sandbox 0.4.1, `initial_balance` needs the account's current record, which `fetch_from` reads from the sandbox. Without it the node rejects the patch.
 
 ### Importing accounts from testnet and mainnet
 
@@ -866,7 +867,7 @@ use near_kit::{Near, account};
 let testnet = Near::testnet().build();
 let hello_account_id = account!("hello.near-examples.testnet");
 
-node.import_account(testnet.rpc().url(), hello_account_id.clone())
+node.import_account(testnet.rpc().endpoints()[0].url(), hello_account_id.clone())
     .initial_balance(NearToken::from_near(1000))
     .with_storage()
     .send()
@@ -908,7 +909,7 @@ let greeting: String = testnet
 ```
 
 - `Near::testnet()` and `Near::mainnet()` use FastNEAR's free, rate-limited RPC endpoints. For your own endpoint, or an archival one, use `Near::custom(url, chain_id)`. For an API key (`NEAR_RPC_API_KEY` in near-workspaces), pass `near_kit::rpc::RpcEndpoint::new(url).bearer(key)` as the URL.
-- near-kit doesn't create testnet dev accounts. To send transactions, create an account (with [near-cli-rs](https://github.com/near/near-cli-rs), for example) and sign with its key: `testnet.with_signer(InMemorySigner::new(account_id, secret_key))`. `near_kit::SigningNear::from_env()` reads them from `NEAR_ACCOUNT_ID` and `NEAR_PRIVATE_KEY`.
+- near-kit doesn't create testnet dev accounts. To send transactions, create an account (with [near-cli-rs](https://github.com/near/near-cli-rs), for example) and sign with its key: `testnet.with_signer(InMemorySigner::new(account_id, secret_key))`.
 
 ### Helper functions
 
@@ -1013,7 +1014,7 @@ let sum = adder.add(vec![1, 2], vec![3, 4]).await?;
 After:
 
 ```rust
-// near-kit = { version = "0.34", features = ["contracts"] }
+// near-kit = { version = "0.35", features = ["contracts"] }
 #[near_kit::contract]
 pub trait Adder {
     fn add(&self, a: (u32, u32), b: (u32, u32)) -> (u32, u32);
@@ -1099,7 +1100,7 @@ near-sandbox also reads `SANDBOX_ARTIFACT_URL`, a URL to download the sandbox bi
 | `into_result()?` | `result()?` or `checked()?` |
 | `total_gas_burnt` | `total_gas_used()` |
 | `GasMeter` | add up `total_gas_used()` of each transaction |
-| `view_account()` | `near.balance(id)` or `near.rpc().view_account(..)` |
+| `view_account()` | `near.rpc().view_account(..)` |
 | `view_block()`, `view_state()`, `view_code()`, `view_access_keys()` | `block`, `view_state_all`, `view_code`, `view_access_key_list` on `near.rpc()` |
 | `fast_forward(n)` | `node.fast_forward(n)` |
 | `patch_state(..)`, `patch(..)` | `node.patch_state(id)` |
