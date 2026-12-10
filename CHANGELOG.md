@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2](https://github.com/near/near-workspaces-rs/compare/near-workspaces-v0.24.1...near-workspaces-v0.24.2) - 2026-12-10
+
+### Fixed
+
+- drive near-jsonrpc-client TLS backend from near-workspaces features ([#468](https://github.com/near/near-workspaces-rs/pull/468))
+
+### Other
+
+- update the migration guide for near-kit 0.35 and near-sandbox 0.5 ([#469](https://github.com/near/near-workspaces-rs/pull/469))
+
 ## [0.24.1](https://github.com/near/near-workspaces-rs/compare/near-workspaces-v0.24.0...near-workspaces-v0.24.1) - 2026-12-01
 
 ### Other
