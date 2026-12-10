@@ -39,7 +39,7 @@ near-account-id = "3"
 near-crypto = "0.38.0"
 near-primitives = "0.38.0"
 near-jsonrpc-primitives = "0.38.0"
-near-jsonrpc-client = { version = "0.23.0", features = ["sandbox"] }
+near-jsonrpc-client = { version = "0.23.0", default-features = false, features = ["sandbox"] }
 near-sandbox = "0.4.0"
 near-chain-configs = { version = "0.38.0", optional = true }
 
@@ -62,8 +62,8 @@ install = []                          # Install the sandbox binary during compil
 interop_sdk = ["near-sdk"]
 unstable = ["dep:cargo-near-build"]
 experimental = ["near-chain-configs"]
-rustls = ["reqwest/rustls"]
-native-tls = ["reqwest/native-tls"]
+rustls = ["reqwest/rustls", "near-jsonrpc-client/rustls-tls"]
+native-tls = ["reqwest/native-tls", "near-jsonrpc-client/native-tls"]
 
 [package.metadata.docs.rs]
 all-features = true
